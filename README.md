@@ -194,7 +194,7 @@ friday-gmail draft personal reply.txt --reply 18c2a4b7d3e5f601 --sig sig.html in
   output as `not_included` and printed as a warning on stderr, so a dropped Cc
   is never silent. Your own address and its send-as aliases are never listed,
   and a forward (subject starting with `Fwd:`, `Fw:` or `WG:`) skips the check.
-- `--sig <htmlFile>` appends an HTML signature.
+- `--sig <htmlFile>` appends an HTML signature. HTML comments in the file are left out (Outlook conditional comments stay), so notes kept in the signature file never reach a recipient.
 - The body is plain text; the draft is built as text plus HTML:
   - Blank lines separate paragraphs.
   - Lines starting `1.` / `2)` become a numbered list and lines starting `-`,

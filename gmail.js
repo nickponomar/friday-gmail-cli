@@ -557,6 +557,11 @@ const BOLD = /\*\*([^*\n]+?)\*\*/g;
 // that wrapped numbered lines need; "1." as plain text wraps back to the margin.
 // A blank line between two items of the same list does not end it (numbered
 // items must continue the count). **bold** (see BOLD) works on every line.
+// Drops HTML comments, keeping Outlook conditional comments (used for --sig in cmdDraft).
+function stripHtmlComments(html) {
+  return html.replace(/<!--(?!\[if|<!\[endif|>)[\s\S]*?-->/g, "");
+}
+
 function bodyToHtml(body) {
   const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const fmt = (s) => esc(s).replace(BOLD, "<b>$1</b>");
@@ -750,7 +755,10 @@ async function cmdDraft(key, args) {
   // so the layout survives when the draft is opened in an HTML mail editor. (A
   // plain-text-only draft has its bare newlines collapsed into one run-on block by
   // some editors, so we never emit that form.) --sig appends an optional HTML signature.
-  const sig = sigFile ? readFileSync(sigFile, "utf8") : "";
+  // HTML comments come out of the signature: a recipient's client can show them as
+  // text when it quotes the mail (a signature file's own notes went out this way).
+  // Outlook conditional comments (<!--[if mso]>, <!--<![endif]-->, <!-->) stay.
+  const sig = sigFile ? stripHtmlComments(readFileSync(sigFile, "utf8")) : "";
   const htmlDoc =
     `<!doctype html><html><body style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#333333;line-height:1.5;">` +
     bodyToHtml(body) + (sig ? `<br>${sig}` : "") + `</body></html>`;

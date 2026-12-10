@@ -629,3 +629,38 @@ test("each connection attempt gets two seconds, so the IPv4 fallback does not ti
 test("an explicit NODE_OPTIONS setting for the attempt timeout is left alone", () => {
   assert.equal(attemptTimeout("--network-family-autoselection-attempt-timeout=500"), "500");
 });
+
+// ---------- draft --sig ----------
+
+// The text/html part of the draft the CLI posted, decoded.
+function draftHtml(gmail) {
+  const post = gmail.find((e) => e.method === "POST" && e.url.endsWith("/drafts"));
+  const raw = Buffer.from(post.body.message.raw, "base64url").toString("utf8");
+  const m = raw.match(/Content-Type: text\/html; charset="UTF-8"\r\nContent-Transfer-Encoding: base64\r\n\r\n([\s\S]*?)\r\n--/);
+  return Buffer.from(m[1].replace(/\r\n/g, ""), "base64").toString("utf8");
+}
+
+test("draft --sig leaves the signature file's HTML comments out, keeping Outlook conditional comments", () => {
+  const dir = mkdtempSync(join(tmpdir(), "friday-gmail-sig-"));
+  const email = join(dir, "email.txt");
+  const sig = join(dir, "sig.html");
+  writeFileSync(email, "To: alex@example.com\nSubject: Hello\n\nHi Alex,\n\nWarm regards,\n");
+  writeFileSync(sig, [
+    "<!--",
+    "Internal notes: never edit this one alone.",
+    "-->",
+    "<table><tr><td>Nick</td></tr></table><!-- Contact Info -->",
+    "<!--[if mso]><p>outlook only</p><![endif]-->",
+    "<!--[if !mso]><!--><p>not outlook</p><!--<![endif]-->",
+  ].join("\n"));
+  const r = run(["draft", "personal", email, "--sig", sig], [
+    { method: "POST", path: "/drafts$", responses: [{ body: { id: "r1", message: { id: "m1" } } }] },
+  ]);
+  assert.equal(r.code, 0, r.stderr);
+  const html = draftHtml(r.gmail);
+  assert.ok(html.includes("<table><tr><td>Nick</td></tr></table>"));
+  assert.ok(!html.includes("Internal notes"));
+  assert.ok(!html.includes("Contact Info"));
+  assert.ok(html.includes("<!--[if mso]><p>outlook only</p><![endif]-->"));
+  assert.ok(html.includes("<!--[if !mso]><!--><p>not outlook</p><!--<![endif]-->"));
+});
