@@ -690,9 +690,11 @@ function plainSignature(sigFile) {
 }
 
 function signatureText(html) {
+  // a code point out of range is left as written, not thrown on (it would stop the draft)
+  const char = (n, raw) => (n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : raw);
   const decode = (t) => t
-    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
-    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)))
+    .replace(/&#x([0-9a-f]+);/gi, (raw, h) => char(parseInt(h, 16), raw))
+    .replace(/&#(\d+);/g, (raw, d) => char(Number(d), raw))
     .replace(/&nbsp;/gi, "\u00a0").replace(/&quot;/gi, '"').replace(/&(#39|apos);/gi, "'")
     .replace(/&lt;/gi, "<").replace(/&gt;/gi, ">").replace(/&amp;/gi, "&");
   const text = (h) => decode(h.replace(/<[^>]*>/g, " ")).replace(/[\s\u00a0]+/g, " ").trim();
@@ -700,6 +702,8 @@ function signatureText(html) {
   let h = html
     .replace(/<!--[\s\S]*?-->/g, "")
     .replace(/<(style|script|head|title)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, "")
+    // what the HTML hides (display:none, Outlook's mso-hide:all) stays out of the text too
+    .replace(/<(\w+)\b[^>]*style\s*=\s*"[^"]*(?:display\s*:\s*none|mso-hide\s*:\s*all)[^"]*"[^>]*>[\s\S]*?<\/\1\s*>/gi, "")
     .replace(/\s*\n\s*/g, " ")  // the file's own line breaks are layout, not text
     // an icon: a span with one or two characters (or one entity) before two non-breaking spaces
     .replace(/<span\b[^>]*>\s*(?:[^<\s]{1,2}|&#?\w+;)\s*<\/span>\s*(?:&nbsp;|&#160;|\u00a0){2,}/gi, "")
