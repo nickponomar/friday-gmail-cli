@@ -58,6 +58,82 @@ const rateLimit403 = (reason = "rateLimitExceeded") => ({
   body: { error: { code: 403, message: "Quota exceeded", errors: [{ domain: "usageLimits", reason, message: "Quota exceeded" }], status: "PERMISSION_DENIED" } },
 });
 
+// ---------- draft --sig: the plain-text part ----------
+
+// The draft the CLI posted, one MIME part of it decoded ("plain" or "html").
+function draftPart(gmail, type) {
+  const post = gmail.find((e) => e.method === "POST" && e.url.endsWith("/drafts"));
+  const raw = Buffer.from(post.body.message.raw, "base64url").toString("utf8");
+  const m = raw.match(new RegExp(`Content-Type: text/${type}; charset="UTF-8"\\r\\nContent-Transfer-Encoding: base64\\r\\n\\r\\n([\\s\\S]*?)\\r\\n--`));
+  return Buffer.from(m[1].replace(/\r\n/g, ""), "base64").toString("utf8");
+}
+
+const DRAFTED = { method: "POST", path: "/drafts$", responses: [{ body: { id: "r1", message: { id: "m1" } } }] };
+
+function draftWithSig(sigHtml, files = {}) {
+  const dir = mkdtempSync(join(tmpdir(), "friday-gmail-plainsig-"));
+  const email = join(dir, "email.txt");
+  writeFileSync(email, "To: alex@example.com\nSubject: Hello\n\nHi Alex,\n\n**Thanks** for this.\n\nWarm regards,\n");
+  const args = ["draft", "personal", email];
+  if (sigHtml !== null) {
+    writeFileSync(join(dir, "sig.html"), sigHtml);
+    args.push("--sig", join(dir, "sig.html"));
+  }
+  for (const [name, body] of Object.entries(files)) writeFileSync(join(dir, name), body);
+  const r = run(args, [DRAFTED]);
+  assert.equal(r.code, 0, r.stderr);
+  return { plain: draftPart(r.gmail, "plain"), html: draftPart(r.gmail, "html") };
+}
+
+const SIG = `<table cellpadding="0"><tr><td>
+  <span style="font-weight: 700; display: block;">Sam Example</span>
+  <span style="color: #2FA89E; display: block;">Example Ltd</span>
+</td></tr><tr><td>
+  <a href="mailto:sam@example.com"><span style="color: #2FA89E;">&#9993;</span>&nbsp;&nbsp;sam@example.com</a>
+</td></tr><tr><td>
+  <a href="https://www.example.com"><span>&#127760;</span>&nbsp;&nbsp;www.example.com</a>
+</td></tr><tr><td>
+  <a href="https://www.linkedin.example/in/sam-example"><span style="font-weight: 700;">in</span>&nbsp;&nbsp;linkedin.example/in/sam-example</a>
+</td></tr><tr><td>
+  <span>Tel:</span>&nbsp;
+  <a href="tel:+4900000000">+49 000 0000</a>
+</td></tr><tr><td>
+  <a href="https://cal.example.com/sam/30min"><span>&#128197;</span>&nbsp;&nbsp;<span style="text-decoration: underline;">Book a call with me</span></a>
+</td></tr><tr><td><!-- tagline --><span style="font-style: italic;">Coaching &amp; more</span></td></tr></table>`;
+
+test("draft --sig puts the signature's text in the plain-text part too, after a -- line", () => {
+  const { plain, html } = draftWithSig(SIG);
+  assert.equal(plain, [
+    "Hi Alex,", "", "Thanks for this.", "", "Warm regards,", "",
+    "-- ",
+    "Sam Example",
+    "Example Ltd",
+    "sam@example.com",
+    "www.example.com",
+    "linkedin.example/in/sam-example",
+    "Tel: +49 000 0000",
+    "Book a call with me: https://cal.example.com/sam/30min",
+    "Coaching & more",
+    "",
+  ].join("\n"));
+  assert.ok(html.includes("<br>" + SIG), "the HTML part has the HTML signature as before");
+});
+
+test("draft --sig uses a .txt next to the signature as it is, when there is one", () => {
+  const { plain } = draftWithSig(SIG, { "sig.txt": "Sam\nhttps://example.com\n\n" });
+  assert.ok(plain.endsWith("Warm regards,\n\n-- \nSam\nhttps://example.com\n"), plain);
+});
+
+test("draft --sig adds no second -- line to a signature that starts with one", () => {
+  const { plain } = draftWithSig("<p>--<br>Example Ltd<br>example.com</p>");
+  assert.ok(plain.endsWith("Warm regards,\n\n--\nExample Ltd\nexample.com\n"), plain);
+});
+
+test("a draft without --sig keeps the plain-text part as the body alone", () => {
+  const { plain } = draftWithSig(null);
+  assert.equal(plain, "Hi Alex,\n\nThanks for this.\n\nWarm regards,\n");
+});
+
 // ---------- archive, trash, restore ----------
 
 const PREFIX_LABELS = {
