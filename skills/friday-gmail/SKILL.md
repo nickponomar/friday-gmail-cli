@@ -90,7 +90,9 @@ never suggest adding one, and never present a created draft as "sent".
    addresses were on the original but are missing from your draft: add them and
    redraft, or tell the user you left them out on purpose. Forwards (subject
    `Fwd:`/`Fw:`/`WG:`) are not checked, and your own addresses never show up.
-3. `--sig <htmlFile>` appends an HTML signature after the body.
+3. `--sig <htmlFile>` appends an HTML signature after the body, and its text
+   (after a `-- ` line) to the plain-text part; a `.txt` with the same name next
+   to the HTML file replaces that text when it exists.
 4. Report back the draftId and the `#drafts` deep link from the JSON output, and
    state clearly that the draft is unsent and awaiting review. To remove a bad
    draft, use `draft-discard <draftId>`.
