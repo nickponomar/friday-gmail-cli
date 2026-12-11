@@ -116,7 +116,7 @@ test("draft --sig puts the signature's text in the plain-text part too, after a 
     "Coaching & more",
     "",
   ].join("\n"));
-  assert.ok(html.includes("<br>" + SIG), "the HTML part has the HTML signature as before");
+  assert.ok(html.includes("<br>" + SIG.replace("<!-- tagline -->", "")), "the HTML part has the HTML signature, its comments left out");
 });
 
 test("draft --sig uses a .txt next to the signature as it is, when there is one", () => {
