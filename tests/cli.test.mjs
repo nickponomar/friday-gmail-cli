@@ -129,6 +129,12 @@ test("draft --sig adds no second -- line to a signature that starts with one", (
   assert.ok(plain.endsWith("Warm regards,\n\n--\nExample Ltd\nexample.com\n"), plain);
 });
 
+test("draft --sig leaves hidden text out of the plain-text part and survives a malformed character code", () => {
+  const { plain } = draftWithSig('<p>Sam Example &#99999999; &#x41;</p><div style="display: none;">preview text</div>' +
+    '<span style="mso-hide: all; color: red;">outlook hidden</span><p>Example Ltd</p>');
+  assert.ok(plain.endsWith("Warm regards,\n\n-- \nSam Example &#99999999; A\nExample Ltd\n"), plain);
+});
+
 test("a draft without --sig keeps the plain-text part as the body alone", () => {
   const { plain } = draftWithSig(null);
   assert.equal(plain, "Hi Alex,\n\nThanks for this.\n\nWarm regards,\n");
