@@ -676,6 +676,46 @@ async function cmdAttachment(key, msgId, attachmentId, outPath) {
   console.log(JSON.stringify({ written: outPath, bytes: att.size }));
 }
 
+// The --sig signature for the text/plain part, which would otherwise end at the
+// sign-off with no name: a text-only client, a preview or a notification showed
+// none, and Gmail's drafts.send sends the draft as stored, so no composer rebuilds
+// it. <sig>.txt next to the HTML file is used as it is; else the HTML's text: one
+// line per block, a link whose text is not its address as "text: address", and
+// the pictograms before the contact lines (✉, 🌐, a two-letter logo followed by
+// two non-breaking spaces) left out.
+function plainSignature(sigFile) {
+  const txt = sigFile.replace(/\.html?$/i, "") + ".txt";
+  if (txt !== sigFile && existsSync(txt)) return readFileSync(txt, "utf8").trim();
+  return signatureText(readFileSync(sigFile, "utf8"));
+}
+
+function signatureText(html) {
+  const decode = (t) => t
+    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)))
+    .replace(/&nbsp;/gi, "\u00a0").replace(/&quot;/gi, '"').replace(/&(#39|apos);/gi, "'")
+    .replace(/&lt;/gi, "<").replace(/&gt;/gi, ">").replace(/&amp;/gi, "&");
+  const text = (h) => decode(h.replace(/<[^>]*>/g, " ")).replace(/[\s\u00a0]+/g, " ").trim();
+  const bare = (u) => u.toLowerCase().replace(/^[a-z]+:(\/\/)?/, "").replace(/^www\./, "").replace(/\/+$/, "");
+  let h = html
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/<(style|script|head|title)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, "")
+    .replace(/\s*\n\s*/g, " ")  // the file's own line breaks are layout, not text
+    // an icon: a span with one or two characters (or one entity) before two non-breaking spaces
+    .replace(/<span\b[^>]*>\s*(?:[^<\s]{1,2}|&#?\w+;)\s*<\/span>\s*(?:&nbsp;|&#160;|\u00a0){2,}/gi, "")
+    .replace(/<a\b[^>]*?href\s*=\s*"([^"]*)"[^>]*>([\s\S]*?)<\/a\s*>/gi, (_, href, inner) => {
+      const t = text(inner), u = decode(href);
+      if (!/^https?:/i.test(u)) return t;
+      if (!t) return u;
+      return bare(u).includes(bare(t)) ? t : `${t}: ${u}`;
+    })
+    .replace(/<span\b[^>]*display\s*:\s*block[^>]*>([\s\S]*?)<\/span\s*>/gi, "$1<br>")
+    .replace(/<br\b[^>]*>|<\/(p|div|tr|li|table|h[1-6])\s*>/gi, "\n");
+  return h.split("\n").map(text)
+    .map((l) => l.replace(/^(?:(?![©®™])[\p{Extended_Pictographic}\uFE0F]\s*)+/u, ""))
+    .filter(Boolean).join("\n");
+}
+
 async function cmdDraft(key, args) {
   const emailFile = args[0];
   if (!emailFile || emailFile.startsWith("--")) die("usage: draft [account] <emailFile> [--sig <htmlFile>] [--reply <msgId>] [attachmentPath...]");
@@ -762,9 +802,14 @@ async function cmdDraft(key, args) {
   const htmlDoc =
     `<!doctype html><html><body style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#333333;line-height:1.5;">` +
     bodyToHtml(body) + (sig ? `<br>${sig}` : "") + `</body></html>`;
+  // the signature in the text part too, after the usual "-- " line (unless it has its own)
+  const sigText = sigFile ? plainSignature(sigFile) : "";
+  const plainText = sigText
+    ? `${plainBody.replace(/\s+$/, "")}\n\n${/^--\s*(\n|$)/.test(sigText) ? "" : "-- \n"}${sigText}\n`
+    : plainBody;
   const altB = mkBoundary("alt");
   const altBytes = Buffer.from(
-    `--${altB}${CRLF}Content-Type: text/plain; charset="UTF-8"${CRLF}Content-Transfer-Encoding: base64${CRLF}${CRLF}` + wrap(b64buf(plainBody)) + CRLF +
+    `--${altB}${CRLF}Content-Type: text/plain; charset="UTF-8"${CRLF}Content-Transfer-Encoding: base64${CRLF}${CRLF}` + wrap(b64buf(plainText)) + CRLF +
     `--${altB}${CRLF}Content-Type: text/html; charset="UTF-8"${CRLF}Content-Transfer-Encoding: base64${CRLF}${CRLF}` + wrap(b64buf(htmlDoc)) + CRLF +
     `--${altB}--${CRLF}`, "utf8");
   const bodySection = { ct: `multipart/alternative; boundary="${altB}"`, bytes: altBytes, multipart: true };
