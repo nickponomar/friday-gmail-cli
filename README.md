@@ -198,6 +198,8 @@ friday-gmail draft personal reply.txt --reply 18c2a4b7d3e5f601 --sig sig.html in
   to the plain-text part after a `-- ` line: one line per block, a link whose
   text is not its address as `text: address`, icons left out. A
   `<htmlFile minus .html>.txt` next to it is used instead when it exists.
+  HTML comments in the file are left out (Outlook conditional comments stay),
+  so notes kept in the signature file never reach a recipient.
 - The body is plain text; the draft is built as text plus HTML:
   - Blank lines separate paragraphs.
   - Lines starting `1.` / `2)` become a numbered list and lines starting `-`,
